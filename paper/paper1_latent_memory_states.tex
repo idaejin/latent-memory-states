@@ -1,0 +1,1204 @@
+\documentclass[11pt,a4paper]{article}
+
+%------------------------------------------------------------------------------
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{mathtools}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+\usepackage[authoryear,round]{natbib}
+\usepackage{microtype}
+\usepackage{setspace}
+
+\onehalfspacing
+
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}[section]
+\newtheorem{remark}[definition]{Remark}
+\theoremstyle{plain}
+\newtheorem{proposition}[definition]{Proposition}
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\given}{\,|\,}
+
+\title{%
+Learning Latent Memory States from Longitudinal Athlete Monitoring Data%
+\thanks{Working draft targeting \emph{Computational Statistics \& Data Analysis}.}%
+}
+
+\author{%
+Dae-Jin Lee%
+\thanks{IE University, School of Science and Technology,
+Paseo de la Castellana~259D, E-28046 Madrid, Spain.
+Email: \texttt{Dae-Jin.Lee@ie.edu}.}%
+}
+
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We develop a procedure for estimating a \emph{latent memory state} from irregular, multivariate, partially observed longitudinal histories, and for validating the resulting tabular representation.
+A \emph{memory operator} \(\mathcal{M}_\theta\) maps each masked windowed history to a finite-dimensional state; collecting states with uncertainty yields the \emph{latent memory table}
+\(\mathcal{T}=\{\widehat m_i(t),\widehat\Sigma_i(t)\}\).
+The methodological contribution is the estimation-and-validation framework; the product is \(\mathcal{T}\); its scientific utility is that rows of \(\mathcal{T}\) can augment standard monitoring panels (e.g.\ sleep, session-RPE, ATL, CTL, ACWR) with learned history summaries for subsequent statistical analysis.
+Classical exponentially weighted moving averages (EWMA), acute and chronic training loads (ATL, CTL) and the acute:chronic workload ratio (ACWR) arise as restricted, typically univariate special cases of the same operator class.
+We formalize required properties via \(\mathcal{P}=\{P_1,\dots,P_6\}\) (recoverability, personalization, temporal coherence, interpretability, stability, reusability) and the composite index \(Q\).
+On SoccerMon, one windowed encoder produces a table with \(Q\approx 0.73\) versus \(\approx 0.41\) for classical summaries and \(\approx 0.39\) for lagged principal component analysis (PCA), with \texttt{mgcv} GAMMs, functional PCA and a Procrustes ensemble for row-wise reliability; latent coordinates add held-out explanatory value beyond ATL/CTL/ACWR for some wellness targets.
+Nuclear simulations show that when true memory is richer than fixed scalar smoothers, classical summaries under-recover structure while \(Q\) and state-recovery scores discriminate genuine memory from negative controls.
+\end{abstract}
+
+\noindent\textbf{Keywords:}
+latent memory table;
+computational statistics;
+longitudinal data;
+validation theory;
+uncertainty quantification;
+athlete monitoring.
+
+%==============================================================================
+\section{Introduction}
+\label{sec:intro}
+%==============================================================================
+
+\textbf{The general problem.}\label{sec:problem}
+Longitudinal monitoring in elite sport generates irregular multivariate streams per athlete that mix \emph{subjective} self-reports---session rating of perceived exertion (RPE), internal load and wellness questionnaires---with \emph{objective} Global Positioning System (GPS) and heart-rate (HR) signals and match exposure.
+Practitioners typically compress recent history into a few \emph{prespecified} scalar summaries---exponentially weighted moving averages (EWMA), acute training load (ATL), chronic training load (CTL), and acute:chronic workload ratios (ACWR, \citealt{gabbett2016,hulin2016}).
+These summaries are chosen \emph{a priori}, are largely univariate, discard cross-variable interactions and missingness structure, and cannot adapt to the observed multivariate dependence.
+
+A second modelling reflex is to train black-box predictors of injury or readiness.
+That reflex optimizes short-term predictive scores while leaving underspecified the scientific object of interest: how recent monitoring history is retained and summarized for each athlete.
+
+\textbf{The proposal.}\label{sec:proposal}
+We reframe the problem around a \textbf{memory operator}
+\[
+\mathcal{M}_\theta:\mathcal{H}_W\to\R^{d},
+\qquad
+m_{i}(t)=\mathcal{M}_\theta(H_{i,t}),
+\]
+mapping a masked history \(H_{i,t}\) over a window of length \(W\) to a fixed-dimensional \textbf{latent memory state} \(m_{i}(t)\).
+Collecting states with uncertainty yields the \textbf{latent memory table}
+\(\mathcal{T}=\{\widehat m_i(t),\widehat\Sigma_i(t)\}\).
+We distinguish three layers of the claim:
+\begin{itemize}[leftmargin=1.4em,itemsep=0.15em]
+\item \textbf{Contribution:} a procedure to estimate a latent longitudinal memory state and to validate it under \(\mathcal{P}\);
+\item \textbf{Product:} the resulting table \(\mathcal{T}\) (player, date, coordinates, uncertainty);
+\item \textbf{Utility:} that \(\mathcal{T}\) can enter mixed-effects, survival, joint, functional or other models as a reusable history summary---and, more generally, support multiple downstream statistical analyses without retraining (Section~\ref{sec:applied}; property \(P_6\))---but only if it carries information not already available from classical scalars such as ATL, CTL and ACWR.
+\end{itemize}
+Any sequence encoder (Transformer, long short-term memory network (LSTM), linear map, PCA of lags) is only an estimator \(\widehat{\mathcal{M}}_\theta\).
+\begin{quote}
+\emph{The encoder estimates; the latent memory state---and its validated table---is the estimand.}
+\end{quote}
+Classical EWMA/ATL/CTL/ACWR belong to the same operator class as low-dimensional special cases (Section~\ref{sec:classical}).
+The central empirical question is therefore not whether a network classifies well, but whether \(\mathcal{T}\) recovers longitudinal structure that those classical summaries cannot reasonably represent
+(Section~\ref{sec:desiderata}, Section~\ref{sec:incremental}, Section~\ref{sec:sim}).
+
+\textbf{What this paper does and does not do.}\label{sec:scope}
+We formalize the memory operator, place classical workload summaries as special cases, and define usefulness via \(\mathcal{P}\) and \(Q\).
+SoccerMon is the case study for constructing and validating \(\mathcal{T}\), including an incremental-value check against ATL/CTL/ACWR.
+Nuclear simulations ask when classical summaries fail and a latent memory table recovers known multivariate or misspecified memory.
+We do not claim encoder uniqueness, universal optimality of \(W=28\), physiological truth, causality or injury-risk utility, and we do not fit downstream survival or joint models here.
+The software architecture that exports and analyses \(\mathcal{T}\) is described in Section~\ref{sec:software}.
+Section~\ref{sec:applied} develops five illustrative downstream analyses of a validated table---trajectories, anomaly scores, historical retrieval, clustering and covariate use---as concrete instantiations of reusability (\(P_6\)).
+
+%==============================================================================
+\section{Background and related work}
+\label{sec:related}
+%==============================================================================
+
+\paragraph{Longitudinal athlete monitoring.}
+SoccerMon-type databases record daily or session-level RPE/load, wellness, GPS and HR with substantial missingness and team/season heterogeneity
+\citep{soccermon2021,rossi2018}.
+Standard tools (EWMA, ACWR, rolling \(z\)-scores) remain univariate with predetermined decay and no principled missingness model
+\citep{gabbett2016,hulin2016}.
+
+\paragraph{Representation learning for irregular clinical time series.}
+Medical informatics has developed encoders for sparse, irregular longitudinal data, including recurrent models with missingness mechanisms (e.g.\ GRU-D, \citealt{che2018}),
+multi-time attention networks
+\citep{shukla2021mtand}
+and self-supervised Transformers for sparse clinical series
+\citep{tipirneni2022}.
+That literature typically optimizes forecasting or risk prediction; here the target is a validated table \(\mathcal{T}\), not a task-specific feature map.
+
+\paragraph{Latent variable models and functional data analysis.}
+Mixed-effects, joint longitudinal--survival and functional data models provide the natural setting in which a validated table \(\mathcal{T}\) can later enter as a time-varying covariate or functional input
+\citep{tsiatis2004,rizopoulos2012,ramsay2005}.
+This paper stops at constructing and validating \(\mathcal{T}\).
+
+%==============================================================================
+\section{Framework: the memory operator}
+\label{sec:framework}
+%==============================================================================
+
+We define the memory operator, the induced table \(\mathcal{T}\), classical summaries as special cases, and the property system \(\mathcal{P}\) against which \(\mathcal{T}\) is validated.
+Latent coordinates are identified only up to rotation.
+
+\textbf{Formal definition.}\label{sec:definition}
+Let \(i\in\{1,\dots,N\}\) index athletes and \(t\) a discrete day.
+For window length \(W\), the masked history
+\[
+H_{i,t}
+=
+\bigl\{(\mathbf{x}_{i,s},\,\delta_{i,s})\bigr\}_{s=t-W+1}^{t}
+\in\mathcal{H}_W
+\]
+collects channel values \(\mathbf{x}_{i,s}\) and missingness masks \(\delta_{i,s}\).
+
+\begin{definition}[Memory operator and latent memory state]
+\label{def:lms}
+A \emph{memory operator} is a map
+\begin{equation}
+\label{eq:op}
+\mathcal{M}_\theta:\mathcal{H}_W\to\R^{d}.
+\end{equation}
+The associated \emph{latent memory state} is
+\begin{equation}
+\label{eq:m}
+m_{i}(t)=\mathcal{M}_\theta(H_{i,t})\in\R^{d}.
+\end{equation}
+Given data, an encoder yields an estimated operator \(\widehat{\mathcal{M}}_\theta\) and
+\begin{equation}
+\label{eq:mhat}
+\widehat m_{i}(t)=\widehat{\mathcal{M}}_\theta(H_{i,t}).
+\end{equation}
+\end{definition}
+
+The estimand \(\mathcal{T}\) is defined relative to a history domain \(\mathcal{H}_W\), dimension \(d\), a training criterion (up to its invariances) and the property system \(\mathcal{P}\) (Section~\ref{sec:desiderata})---not as an arbitrary encoder feature map or an injury score.
+
+\begin{remark}[Working summary, not formal sufficiency]
+\label{rem:working}
+We treat \(m_{i}(t)\) as a working history summary.
+Formal sufficiency would require a fully specified likelihood and target functional
+\citep{tishby2000,wainwright2008}; that claim is not made here.
+\end{remark}
+
+\begin{remark}[Rotation non-identifiability]
+\label{rem:rotate}
+If \(\widehat m\) satisfies the training criterion, so typically does \(Q\widehat m\) for orthogonal \(Q\).
+Individual coordinates are therefore not intrinsically identified without constraints.
+Inference should focus on rotation-invariant or post-processed objects: pairwise distances/cosines, neighbourhoods, subspaces, principal directions after training, variance decompositions and predictive information for auxiliary or downstream targets.
+Across random seeds we compare geometry after orthogonal Procrustes alignment
+\citep{gower1975}
+rather than raw coordinates.
+\end{remark}
+
+\begin{definition}[Latent memory table]
+\label{def:table}
+The \emph{latent memory table} is the collection
+\begin{equation}
+\label{eq:T}
+\mathcal{T}
+=
+\Bigl\{\bigl(\widehat m_i(t),\,\widehat\Sigma_i(t)\bigr): i=1,\dots,N,\; t\in\mathcal{T}_i\Bigr\},
+\end{equation}
+where \(\widehat m_i(t)\) is a Procrustes-aligned ensemble mean state and \(\widehat\Sigma_i(t)\) is the corresponding empirical covariance across training replicates (Section~\ref{sec:uncertainty}).
+Row-level reliability summaries (e.g.\ \(\operatorname{tr}\widehat\Sigma_i(t)\), ensemble cosine similarity, mask sensitivity) belong to \(\mathcal{T}\).
+Methods are compared by the quality of \(\mathcal{T}\), not by the encoder that produced it.
+\end{definition}
+
+\textbf{Classical summaries as special cases.}\label{sec:classical}
+In sports science, longitudinal athlete monitoring is routinely compressed into a small set of \emph{workload} indices intended to summarize recent training stress and to flag imbalance between short- and long-term exposure
+\citep{gabbett2016,hulin2016}.
+Internal load is often quantified via session-RPE (session rating of perceived exertion \(\times\) duration, 
+\citealt{foster2001}),
+and chronic adaptation ideas are historically linked to impulse--response (fitness--fatigue) models of training dose
+\citep{banister1991}.
+Operational practice then reduces daily load series to fixed memory summaries---EWMA smoothers, acute and chronic loads, and their ratio---which we interpret here as highly restricted memory operators.
+
+\begin{itemize}[leftmargin=1.4em,itemsep=0.15em]
+\item \textbf{EWMA (exponentially weighted moving average):}
+a scalar recursive smoother of a univariate series \(x_t\),
+\(z_t=\lambda x_t+(1-\lambda)z_{t-1}\)
+with fixed decay \(\lambda\in(0,1]\) (equivalently, a fixed effective memory half-life).
+In athlete monitoring, EWMA is frequently preferred to rolling averages when constructing acute/chronic indices because recent sessions receive higher weight
+\citep{murray2017}.
+\item \textbf{ATL (acute training load):} a short-horizon summary of recent internal load, typically a 7-day rolling mean or EWMA, used as a proxy for acute training stress
+\citep{hulin2016,murray2017}.
+\item \textbf{CTL (chronic training load):} a longer-horizon summary of accumulated load, typically a 28-day rolling mean or EWMA (CTL28 in SoccerMon), used as a proxy for chronic exposure or ``fitness'' load
+\citep{hulin2016,gabbett2016}.
+\item \textbf{ACWR (acute:chronic workload ratio):}
+\(\mathrm{ACWR}_t=\mathrm{ATL}_t/\mathrm{CTL}_t\),
+a relative stress index comparing recent to chronic load and widely discussed in injury-prevention monitoring
+\citep{hulin2016,gabbett2016,murray2017}.
+Two operational variants appear in practice
+\citep{lolli2019,windt2019}:
+\begin{itemize}[leftmargin=1.2em,itemsep=0.1em]
+\item \emph{coupled} ACWR: the chronic window includes the acute window (e.g.\ 7-day ATL inside a 28-day CTL), so the same recent sessions enter both numerator and denominator;
+\item \emph{uncoupled} ACWR: chronic load is computed on a preceding, non-overlapping period (e.g.\ days \(t-28,\ldots,t-8\)), removing that shared contribution.
+\end{itemize}
+Coupling induces a structural dependence between ATL and CTL that can inflate spurious associations; uncoupling mitigates this artefact but changes the scientific meaning of ``chronic'' exposure.
+As an operator, either variant remains a nonlinear function of two prespecified scalar memories.
+\end{itemize}
+Such indices remain useful for dashboards.
+The table \(\mathcal{T}\) targets the complementary object: a multivariate, missingness-aware learned summary of the joint history.
+
+\textbf{A six-property theory of useful memory representations.}\label{sec:desiderata}
+Usefulness of \(\mathcal{T}\) is membership in a finite \emph{property system}
+\begin{equation}
+\label{eq:P}
+\mathcal{P}
+=
+\{P_1,\dots,P_6\},
+\end{equation}
+each \(P_j\) a formal requirement on \(\mathcal{M}_\theta\) (equivalently, on \(\mathcal{T}\)).
+Scores \(S_j(\mathcal{T})\in[0,1]\) are empirical \emph{tests} of those requirements, not the requirements themselves.
+
+\begin{definition}[Property system \(\mathcal{P}\)]
+\label{def:P}
+Let \(m_{i}(t)=\mathcal{M}_\theta(H_{i,t})\) and let \(\mathcal{R}\) denote a known longitudinal regime label (here Team\(\times\)Season). Write \(S\) for a similarity on \(\R^{d}\) (cosine unless stated otherwise). The properties are:
+\begin{enumerate}[leftmargin=1.6em,itemsep=0.35em,label=\(P_{\arabic*}\).]
+\item \textbf{Recoverability.}
+There exists a (possibly randomized) decoder \(\psi\) such that \(\psi(m_{i}(t))\) recovers \(\mathcal{R}_{i,t}\) above chance; equivalently, \(I(m_{i}(t);\mathcal{R}_{i,t})>0\) at a nontrivial rate.
+\item \textbf{Personalization.}
+Within-athlete similarity dominates cross-athlete similarity,
+\[
+\mathbb{E}\bigl[S(m_{i}(t),m_{i}(t'))\bigr]
+>
+\mathbb{E}\bigl[S(m_{i}(t),m_{j}(s))\bigr],
+\qquad i\neq j,
+\]
+after removing trivial adjacency induced by overlapping windows.
+\item \textbf{Temporal coherence.}
+The lag profile
+\[
+\rho_m(h)
+=
+\mathbb{E}\bigl[\cos\{m_{i}(t),m_{i}(t+h)\}\bigr]
+\]
+is nonincreasing in \(h\) on the scale of the memory horizon, absent abrupt process changes.
+\item \textbf{Interpretability (alignment).}
+There exist low-dimensional summaries \(u(m_{i}(t))\) (e.g.\ leading PCs) and domain constructs \(x_{i}(t)\) (load, wellness) such that conditional independence fails:
+\(u(m_{i}(t))\not\!\perp\!\!\!\perp x_{i}(t)\mid\mathcal{R}\)
+(equivalently, residual association remains after conditioning on regime).
+\item \textbf{Stability.}
+The geometry of \(\mathcal{T}\) (pairwise similarities and recoverable subspaces) varies continuously in the operating choices \((W,d,\mathrm{stride},\mathrm{mask},\mathrm{encoder})\) on a prespecified neighbourhood of the reported configuration.
+\item \textbf{Reusability.}
+For a family of targets \(\{Y^{(1)},\dots,Y^{(K)}\}\) not used to train \(\mathcal{M}_\theta\), the fixed table retains incremental predictive information beyond a classical baseline for more than one \(Y^{(k)}\).
+\end{enumerate}
+\end{definition}
+
+\begin{definition}[\(\mathcal{P}\)-validity]
+\label{def:valid}
+A table \(\mathcal{T}\) is \emph{\(\mathcal{P}\)-valid} if it satisfies \(P_1,\dots,P_6\) in Definition~\ref{def:P}, as assessed by the tests in Table~\ref{tab:desiderata} and, where available, by simulation recovery of a known memory process.
+\end{definition}
+
+Normalized scores \(S_j(\mathcal{T})\in[0,1]\) operationalize each test.
+The \emph{Latent Memory Table Quality}
+\begin{equation}
+\label{eq:Q}
+Q(\mathcal{T})
+=
+\frac1{6}\sum_{j=1}^{6} S_j(\mathcal{T})
+\end{equation}
+is an equally weighted aggregate test statistic for \(\mathcal{P}\).
+Alternative weights are sensitivity analyses.
+\(Q\) compares \emph{tables} (learned, classical, PCA,\ldots), not architectures in isolation.
+
+\begin{proposition}[Classical summaries as degenerate cases of \(\mathcal{P}\)]
+\label{prop:ewma-deg}
+Fix a univariate load series \(x_t\) and \(\lambda\in(0,1]\).
+The EWMA recursion \(z_t=\lambda x_t+(1-\lambda)z_{t-1}\) induces a memory operator
+\(\mathcal{M}^{\mathrm{EWMA}}_{\lambda}:\mathcal{H}_W\to\R\)
+with \(d=1\), no cross-channel mixing and no mask dependence.
+ATL and CTL are windowed or EWMA instances of the same class; coupled and uncoupled ACWR are scalar nonlinear functions of two such memories.
+Relative to \(\mathcal{P}\), these operators are \emph{degenerate}:
+\begin{itemize}[leftmargin=1.4em,itemsep=0.15em]
+\item \(P_1\) can hold only for regimes visible in the single channel \(x\);
+\item \(P_2\) reduces to path identity of a shared scalar smoother (no learned subject-specific geometry);
+\item \(P_4\)--\(P_6\) cannot exploit multivariate missingness-aware history beyond what is already collapsed into \(z_t\) (or the ATL/CTL pair);
+\item \(P_5\) is exhausted by sensitivity in \(\lambda\) (or the two window lengths), not by a representation dimension or encoder class.
+\end{itemize}
+They sit inside the operator formalism but occupy a low-dimensional corner of \(\mathcal{P}\).
+\end{proposition}
+
+\begin{table}[t]
+\centering
+\small
+\caption{Property system \(\mathcal{P}\) and corresponding empirical tests.}
+\label{tab:desiderata}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{@{}
+  >{\raggedright\arraybackslash}p{0.18\linewidth}
+  >{\raggedright\arraybackslash}p{0.38\linewidth}
+  >{\raggedright\arraybackslash}p{0.36\linewidth}
+  @{}}
+\toprule
+\textbf{Property} & \textbf{Formal content} & \textbf{Empirical test} \\
+\midrule
+\(P_1\) Recoverability
+  & Regime information retained in \(m_{i}(t)\)
+  & Regime classification; subspace recovery in simulations \\
+\addlinespace
+\(P_2\) Personalization
+  & Within-athlete \(>\) between-athlete similarity
+  & Cosine contrasts; subject-identity classification; sim calibration \\
+\addlinespace
+\(P_3\) Temporal coherence
+  & Gradual lag decay of \(\rho_m(h)\)
+  & Lagged cosine; persistence recovery in simulations \\
+\addlinespace
+\(P_4\) Interpretability
+  & Residual alignment with domain constructs given \(\mathcal{R}\)
+  & PC--summary associations; GAMM smooths (\texttt{mgcv}) \\
+\addlinespace
+\(P_5\) Stability
+  & Geometry stable in \((W,d,\mathrm{stride},\ldots)\)
+  & Sensitivity grid (partially reported) \\
+\addlinespace
+\(P_6\) Reusability
+  & Multi-target information beyond classical baselines
+  & Fixed-representation multi-outcome prediction \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%==============================================================================
+\section{Estimation}
+\label{sec:estimation}
+%==============================================================================
+
+\textbf{Encoder architecture.}\label{sec:encoder}
+Each day is tokenized as the concatenation of standardized channel values and their availability masks, with sinusoidal positional encoding.
+We use a compact two-layer Transformer encoder with mean pooling over observed days (padding masked) to produce \(m_{i}(t)\in\R^{d}\).
+Operating choices are \(W=28\) (chronic-load horizon), stride~7, twelve value channels plus twelve masks, and \(d=32\); full hyperparameters appear in Appendix~\ref{app:arch}.
+Sensitivity to \(d\in\{16,32,64\}\) is in Appendix~\ref{app:repro}.
+Training uses AdamW
+\citep{loshchilov2019}
+with the auxiliary Team\(\times\)Season criterion of Section~\ref{sec:objective}; checkpoints are selected by held-out regime accuracy.
+
+\textbf{Training objective.}\label{sec:objective}
+We train with an \textbf{auxiliary} Team\(\times\)Season classification criterion (four classes; cross-entropy with class weights).
+The criterion is not the estimand: it only forces rows of \(\mathcal{T}\) to retain information for testing \(P_1\).
+Richer criteria (reconstruction, contrastive personalization) are left for future work.
+
+\textbf{Windowing and split.}\label{sec:windows}
+Train/test splitting is \textbf{player-grouped}: all windows of held-out athletes form the test set, so evaluation does not leak identity through overlapping windows of the same player.
+In the reported run: 50 training athletes (4{,}216 windows) and 16 test athletes (1{,}261 windows), using the \(W=28\), stride-7 scheme of Appendix~\ref{app:arch}.
+
+\begin{remark}[Standardization]
+\label{rem:std}
+Channel standardization is fit on training athletes only and then applied to all windows (training and held-out), preventing leakage of test-athlete scale information into the estimator.
+\end{remark}
+
+%==============================================================================
+\section{Data: SoccerMon}
+\label{sec:data}
+%==============================================================================
+
+\textbf{Source.}\label{sec:source}
+We analyse anonymized monitoring from two professional football teams (Team~A, Team~B) across seasons 2020 and 2021
+\citep{soccermon2021}.
+SoccerMon combines two complementary data layers:
+\begin{itemize}[leftmargin=1.4em,itemsep=0.15em]
+\item \textbf{Subjective / self-reported streams}
+(from the club wellness and training-load questionnaires):
+session-RPE and derived internal load, ATL, CTL and ACWR, together with daily wellness items (fatigue, soreness, sleep quality and duration, stress, mood, readiness), plus match-exposure, illness and injury event logs;
+\item \textbf{Objective / sensor streams}:
+sparse GPS and heart-rate summaries recorded on instrumented sessions.
+\end{itemize}
+The operator is estimated on the joint multivariate history, so rows of \(\mathcal{T}\) mix self-report and device channels under a common missingness mask.
+
+\begin{remark}[Subjective measurement]
+\label{rem:subjective}
+Wellness and RPE are athlete self-reports with discrete scales, possible reporting bias and intermittent non-response.
+Associations between principal directions of \(\widehat m_i(t)\) and sleep, fatigue or readiness should therefore be read as alignment with \emph{reported} constructs, not as validation against laboratory physiology.
+\end{remark}
+
+\textbf{Coverage and missingness.}\label{sec:coverage}
+Missingness is severe and systematic, and differs by data layer: GPS and HR are often available only on instrumented sessions; subjective wellness is intermittently missing; internal-load coverage is higher but not complete
+(Appendix~\ref{app:missing}, Figure~\ref{fig:missing}).
+Masks \(\delta_{i,s}\) are therefore part of \(H_{i,t}\).
+
+\textbf{Window construction.}\label{sec:window-table}
+Calendar-aligned 28-day windows with stride 7 yield 5{,}477 windows from 66 athletes with sufficient history (Table~\ref{tab:windows}).
+
+\begin{table}[t]
+\centering
+\caption{Windows and athletes by Team\(\times\)Season.}
+\label{tab:windows}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Regime & Windows & Athletes & Mean observed days / window \\
+\midrule
+TeamA--2020 & 1323 & 27 & 28.0 \\
+TeamA--2021 & 1474 & 30 & 28.0 \\
+TeamB--2020 & 1350 & 31 & 28.0 \\
+TeamB--2021 & 1330 & 32 & 28.0 \\
+\midrule
+Total & 5477 & 66 & --- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%==============================================================================
+\section{Validating the latent-state table}
+\label{sec:ladder}
+%==============================================================================
+
+Each row of \(\mathcal{T}\) is an athlete--time pair \((i,t)\) with coordinates \(\widehat m_i(t)\in\R^{d}\).
+Because axes may rotate (Remark~\ref{rem:rotate}), we validate table \textbf{geometry}---distances, neighbourhoods, trajectories, subspaces and utility---against \(\mathcal{P}\) (Definition~\ref{def:P}), not raw column names.
+Team\(\times\)Season classification is only the auxiliary criterion used to estimate the operator.
+
+\textbf{Structure.}\label{sec:ladder1}
+\paragraph{Claim.}
+Twenty-eight-day histories produce states with recoverable systematic structure.
+
+\paragraph{Evidence.}
+On held-out athletes, regime recovery reaches Transformer accuracy \(0.632\), linear classifier accuracy on fixed \(m\) \(0.645\) and \(k\)NN purity \(0.651\), against chance \(0.25\)
+(Table~\ref{tab:ladder1}).
+A linear classifier on fixed \(m\) matching (or exceeding) the neural classification head shows that the information resides in the table rows, not only in the head.
+PCA of held-out states shows partial regime separation with overlap and regime centroids
+(Figure~\ref{fig:pca}); silhouette \(0.090\) confirms that regimes are not cleanly clustered---as expected under shared sport physiology.
+
+\begin{table}[t]
+\centering
+\caption{Structure of the latent-state table (Team\(\times\)Season). Chance \(=0.25\).}
+\label{tab:ladder1}
+\begin{tabular}{@{}lc@{}}
+\toprule
+Metric & Value \\
+\midrule
+Transformer test accuracy & 0.632 \\
+Linear classifier on fixed \(m\) (player-grouped) & 0.645 \\
+\(k\)NN regime purity (\(k=15\)) & 0.651 \\
+Silhouette (Team\(\times\)Season) & 0.090 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.82\textwidth]{figures/fig_table_pca.pdf}
+\caption{Geometry of the table on held-out athletes: leading principal components (PC1--PC2) coloured by Team\(\times\)Season, with centroids and covariance ellipses.}
+\label{fig:pca}
+\end{figure}
+
+\textbf{Personalization beyond regime.}\label{sec:ladder2}
+\paragraph{Claim.}
+The table is not only a Team\(\times\)Season code; it retains athlete-level heterogeneity.
+Coordinates are not interpreted individually; we compare pairwise geometry.
+
+\paragraph{Evidence.}
+A three-way cosine comparison separates (i)~same athlete, (ii)~different athlete / same regime and (iii)~different athlete / different regime, using pairs at least two window steps apart to reduce mechanical overlap from stride-7 windows
+(Figure~\ref{fig:within}).
+Medians are approximately \(0.62\) (same athlete), \(0.66\) (same regime) and \(0.05\) (different regime).
+Cross-regime separation is therefore the dominant pairwise signal under the present objective.
+Same-athlete similarity remains far above cross-regime similarity, and subject-identity classification with a linear model on fixed states reaches accuracy \(0.241\) versus chance \(\approx 0.016\)
+(Table~\ref{tab:ladder2}), so individual signal is present---but largely subordinate to regime geometry in pairwise cosine space.
+This motivates richer personalization objectives and within-regime analyses below.
+
+\begin{table}[t]
+\centering
+\caption{Personalization and temporal coherence of table rows.}
+\label{tab:ladder2}
+\begin{tabular}{@{}lc@{}}
+\toprule
+Metric & Value \\
+\midrule
+Same-athlete cosine (median; lag \(\ge 2\) steps) & 0.622 \\
+Different-athlete, same-regime cosine & 0.661 \\
+Different-athlete, different-regime cosine & 0.046 \\
+Subject-identity linear classification accuracy & 0.241 \\
+Subject-identity chance & 0.016 \\
+Adjacent-window cosine (median) & 0.950 \\
+Lag-3 window cosine (median) & 0.881 \\
+Persistence horizon (first lag with median \(<0.90\)) & 9 steps \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.78\textwidth]{figures/fig_table_personalization3.pdf}
+\caption{Three-way personalization geometry.
+Same-athlete pairs exclude adjacent windows (minimum lag of two steps).}
+\label{fig:within}
+\end{figure}
+
+\textbf{Temporal coherence as a longitudinal process.}\label{sec:persistence}
+\paragraph{Claim.}
+\(\widehat m_i(t)\) evolves as a temporally coherent state, not as an independent encoding of each window.
+
+\paragraph{Evidence.}
+The persistence function
+\[
+\widehat\rho_m(h)
+=
+\operatorname{median}_{i,t}\cos\{\widehat m_i(t),\widehat m_i(t+h)\}
+\]
+decays smoothly with lag
+(Figure~\ref{fig:acf}).
+Player-level bootstrap bands remain tight; the first lag at which the median falls below \(0.90\) is \(h=9\) window steps (about nine weeks under stride~7).
+Adjacent and lag-3 medians are \(0.950\) and \(0.881\).
+Part of adjacent similarity is mechanical (overlapping days); the multi-lag decay and bootstrap uncertainty are the scientifically relevant features.
+Individual PC trajectories illustrate that rows form paths rather than an unstructured cloud
+(Figure~\ref{fig:traj}).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.85\textwidth]{figures/fig_table_persistence.pdf}
+\caption{Temporal persistence \(\widehat\rho_m(h)\) with 95\% player-bootstrap bands and a \(0.90\) reference line.}
+\label{fig:acf}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.95\textwidth]{figures/fig_table_trajectories.pdf}
+\caption{Latent trajectories in PC2--PC3 for two athletes (windows subsampled for readability).
+Open circle~=~start, square~=~end; arrows give time order; a few dates are annotated.}
+\label{fig:traj}
+\end{figure}
+
+\textbf{Interpretability of subspaces.}\label{sec:ladder3}
+\paragraph{Claim.}
+Principal directions of the table align with \emph{reported} load and wellness constructs after conditioning on Team\(\times\)Season; this is geometric alignment with self-report summaries, not physiological mechanism.
+
+\paragraph{Evidence.}
+Leading associations include sleep with PC2 (\(r=0.558\); within-regime partial \(r=0.500\)) and CTL28/ATL/daily load with PC3 (\(r\approx 0.54\); partial \(r\approx 0.59\)--\(0.60\)); ACWR loads on PC4
+(Table~\ref{tab:ladder3}).
+The same associations are summarized as \texttt{mgcv} GAMM partial smooths (Team\(\times\)Season fixed effects and player random intercepts) in Figure~\ref{fig:gamm}.
+
+\begin{table}[t]
+\centering
+\small
+\caption{Selected PC--summary associations (Pearson \(r\) and within-regime partial \(r\)).}
+\label{tab:ladder3}
+\begin{tabular}{@{}llrrr@{}}
+\toprule
+PC & Summary & \(r\) & Partial \(r\) & \(n\) \\
+\midrule
+PC2 & Sleep quality & 0.558 & 0.500 & 3388 \\
+PC3 & CTL28 & 0.546 & 0.604 & 5050 \\
+PC3 & ATL & 0.543 & 0.599 & 5050 \\
+PC3 & Daily load & 0.537 & 0.592 & 5050 \\
+PC4 & ACWR & $-0.452$ & $-0.536$ & 5050 \\
+PC2 & Stress & 0.353 & 0.306 & 3388 \\
+PC2 & Fatigue & 0.287 & 0.238 & 3388 \\
+PC2 & Soreness & 0.238 & 0.234 & 3388 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.95\textwidth]{figures/fig_table_gamm.pdf}
+\caption{\texttt{mgcv} GAMM partial smooths for PC2--sleep, PC3--CTL28 and PC4--ACWR
+(Team\(\times\)Season fixed effects and player random intercept; bands are 95\% pointwise intervals for \(s(x)\); \(x\) on the raw physiological scale).}
+\label{fig:gamm}
+\end{figure}
+
+%==============================================================================
+\section{Statistical characterization of the table}
+\label{sec:characterize}
+%==============================================================================
+
+\textbf{Variance decomposition.}\label{sec:vc}
+For the leading principal components (PC1--PC5) we decompose sums of squares into Team\(\times\)Season, player-within-regime and residual-within-player components
+(Figure~\ref{fig:var}; Table~\ref{tab:vc}).
+PC1--PC2 are largely regime-structured; PC3 and especially PC5 carry larger player shares.
+Restricted maximum likelihood (REML) mixed models with Team\(\times\)Season fixed effects and player random intercepts yield intraclass correlation coefficients (ICCs) from about \(0.30\) (PC1--PC2) to \(0.47\) (PC3)
+(Table~\ref{tab:vc}).
+We treat Team and Season as fixed (two levels each), not as random populations.
+
+\begin{table}[t]
+\centering
+\small
+\caption{Variance shares (sum-of-squares) and REML player ICC for leading PCs.}
+\label{tab:vc}
+\begin{tabular}{@{}crrrrr@{}}
+\toprule
+PC & Regime share & Player share & Residual & ICC (REML) \\
+\midrule
+1 & 0.438 & 0.143 & 0.419 & 0.302 \\
+2 & 0.539 & 0.114 & 0.348 & 0.301 \\
+3 & 0.164 & 0.319 & 0.516 & 0.473 \\
+4 & 0.153 & 0.185 & 0.662 & 0.363 \\
+5 & 0.004 & 0.430 & 0.566 & 0.393 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.82\textwidth]{figures/fig_table_variance.pdf}
+\caption{Variance decomposition of PC1--PC5 of the latent-state table.}
+\label{fig:var}
+\end{figure}
+
+\textbf{Incremental value versus classical summaries.}\label{sec:incremental}
+A natural reviewer question is why one needs coordinates of \(\mathcal{T}\) if ATL, CTL and ACWR are already available.
+As a reusability check---not as a primary prediction paper---we therefore compare next-window fatigue, sleep quality and readiness under player-grouped holdout using (i)~classical load/wellness summaries excluding the outcome channel, (ii)~the first five PCs of \(\widehat m_i(t)\) and (iii)~both
+(Figure~\ref{fig:incr}; Table~\ref{tab:incr}).
+Combined models improve on classical alone for fatigue (\(R^2\) \(0.51\to 0.57\)) and readiness (\(0.04\to 0.19\)); for sleep quality, latent PCs alone already exceed classical (\(0.54\) vs \(0.29\)), with little further gain from combining.
+This is evidence that \(\mathcal{T}\) can add longitudinal information beyond ATL/CTL/ACWR for some targets; it does not claim to replace those summaries, nor that every coordinate is needed in every model.
+
+\begin{table}[t]
+\centering
+\small
+\caption{Held-out \(R^2\) (player-grouped) for next-window wellness.}
+\label{tab:incr}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Outcome & Classical & Latent PCs & Combined \\
+\midrule
+Fatigue & 0.512 & 0.472 & 0.570 \\
+Sleep quality & 0.286 & 0.539 & 0.544 \\
+Readiness & 0.044 & $-0.078$ & 0.192 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.85\textwidth]{figures/fig_table_incremental.pdf}
+\caption{Incremental value of the latent-state table versus classical summaries for next-window wellness (mean \(\pm\) 1.96\,SE across player-grouped splits).}
+\label{fig:incr}
+\end{figure}
+
+\textbf{Latent Memory Table Quality.}\label{sec:Q}
+We score SoccerMon tables as tests of \(\mathcal{P}\)
+(Figure~\ref{fig:Q}; Table~\ref{tab:Q}).
+The learned ensemble table attains \(Q\approx 0.73\), versus \(\approx 0.41\) for concatenated classical summaries and \(\approx 0.39\) for lagged PCA.
+Gains are concentrated in personalization, persistence, robustness (ensemble similarity) and reusability; interpretability scores for classical summaries are partly tautological because the same constructs enter both the table and the association library, so \(Q\) should be read as a profile, not a single oracle ranking.
+
+\begin{table}[t]
+\centering
+\small
+\caption{Latent Memory Table Quality on SoccerMon (normalized property scores \(S_j\) and composite \(Q\)).}
+\label{tab:Q}
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+Table & \(Q\) & Str. & Pers. & Persis. & Interp. & Rob. & Reuse \\
+\midrule
+Learned (ensemble) & 0.734 & 0.38 & 0.62 & 0.95 & 1.00 & 0.85 & 0.60 \\
+Classical summaries & 0.407 & 0.33 & 0.00 & 0.55 & 1.00$^{*}$ & 0.55 & 0.02 \\
+Lagged PCA & 0.386 & 0.28 & 0.33 & 0.72 & 0.34 & 0.60 & 0.04 \\
+\bottomrule
+\end{tabular}\\[0.3em]
+{\footnotesize $^{*}$Classical interpretability is inflated by overlapping feature libraries.}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{figures/fig_table_quality_Q.pdf}
+\caption{Six-property quality profiles for learned, classical and PCA tables.}
+\label{fig:Q}
+\end{figure}
+
+\textbf{GAMM smooths and functional trajectories.}\label{sec:gamm-fpca}
+Beyond Pearson associations, \texttt{mgcv} GAMMs
+\citep{wood2017}
+with Team\(\times\)Season fixed effects and player random intercepts yield significant partial smooths for sleep\(\to\)PC2, CTL28\(\to\)PC3 and ACWR\(\to\)PC4
+(Figure~\ref{fig:gamm}; Table~\ref{tab:gamm}; fitting details in Appendix~\ref{app:gamm}).
+No causal interpretation is claimed.
+Functional PCA of PC3 paths (Appendix~\ref{app:gamm}, Figure~\ref{fig:fpca}) shows that the leading FPC explains \(\approx 61\%\) of between-player curve variability, so rows of \(\mathcal{T}\) behave as functional longitudinal objects.
+
+\begin{table}[t]
+\centering
+\small
+\caption{mgcv GAMM summaries: \(\mathrm{PC}\sim s(x)+\mathrm{Team}\times\mathrm{Season}+(1\mid\mathrm{player})\).}
+\label{tab:gamm}
+\begin{tabular}{@{}llrrrrr@{}}
+\toprule
+Response & Smooth \(x\) & \(n\) & EDF & \(p\) & \(R^2\) & \(\widehat\sigma_b\) \\
+\midrule
+PC2 & Sleep & 3388 & 6.16 & \(<10^{-16}\) & 0.817 & 1.15 \\
+PC3 & CTL28 & 5050 & 6.15 & \(<10^{-16}\) & 0.610 & 0.61 \\
+PC4 & ACWR & 5050 & 5.94 & \(<10^{-16}\) & 0.506 & 0.43 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Uncertainty of the latent-state table.}\label{sec:uncertainty}
+The latent memory table is a statistical estimate rather than a deterministic embedding.
+Because coordinates are rotation non-identifiable (Remark~\ref{rem:rotate}), we retrain an ensemble of \(B=10\) encoders (fixed split; seeds vary), align replicates by orthogonal Procrustes analysis
+\citep{gower1975,schonemann1966},
+and report \(\bar m_i(t)\), \(\widehat\Sigma_i(t)\) and row-wise reliability.
+Table~\ref{tab:unc} and Figure~\ref{fig:unc-seed} summarize initialization stability; additional diagnostics (coverage association, trajectory bands, heatmaps) are in Appendix~\ref{app:uncertainty}.
+Row-wise \(\widehat\Sigma_i(t)\) supports treating \(\widehat m_i(t)\) as a noisy covariate in downstream models.
+Sensitivity to \(d\) is in Appendix~\ref{app:repro}; a fuller grid over \(W\), stride, mask and encoder class remains open.
+
+\begin{table}[t]
+\centering
+\small
+\caption{Ensemble uncertainty for the latent-state table (\(B=10\) seeds; fixed player split; Procrustes-aligned).}
+\label{tab:unc}
+\begin{tabular}{@{}lc@{}}
+\toprule
+Quantity & Value \\
+\midrule
+Test accuracy (mean \(\pm\) SD) & \(0.611\pm 0.015\) \\
+Mean Procrustes correlation (to seed 0) & 0.927 \\
+Median ensemble cosine similarity & 0.975 \\
+Median \(\operatorname{tr}(\widehat\Sigma_i(t))\) & 1.85 \\
+Corr\(\bigl(\operatorname{tr}(\widehat\Sigma),\,\mathrm{coverage}\bigr)\) & 0.504 \\
+Corr\(\bigl(\operatorname{tr}(\widehat\Sigma),\,\mathrm{mask\ sens.}\bigr)\) & 0.520 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.88\textwidth]{figures/fig_unc_seed_stability.pdf}
+\caption{Initialization stability: held-out accuracy across seeds and Procrustes correlation of aligned state tables.}
+\label{fig:unc-seed}
+\end{figure}
+
+%==============================================================================
+\section{Simulation study}
+\label{sec:sim}
+%==============================================================================
+
+\textbf{Purpose.}\label{sec:sim-purpose}
+Simulations are designed to answer a methodological question: when the true memory process is multivariate, personalized or temporally richer than fixed scalar smoothers, do classical summaries fail while a latent memory table recovers structure?
+They are \emph{not} designed to show that a Transformer classifies regimes better.
+Because latent coordinates are rotation non-identifiable, recovery is assessed via Procrustes correlation
+\citep{gower1975},
+canonical correlations, pairwise-distance correlation and personalization/persistence functionals (Remark~\ref{rem:rotate}).
+
+\textbf{Nuclear design.}\label{sec:sim-nuclear}
+We prioritize four blocks (full factorial deferred):
+
+\begin{enumerate}[leftmargin=1.4em,itemsep=0.2em]
+\item \textbf{Basic recovery:} true lag weights short-exponential, delayed/gamma and biphasic; compare oracle, Transformer, linear, PCA-lagged and classical summaries.
+\item \textbf{Personalization vs.\ regime:} vary \(\sigma_\tau\) and whether regimes shift exposures only or also memory parameters.
+\item \textbf{Window misspecification:} true horizon \(W_0\in\{14,28\}\) crossed with fitted \(W\in\{7,14,28,42\}\).
+\item \textbf{Negative control:} no stable memory of exposures (scenario F). The evidence ladder must not manufacture strong personalization or state recovery.
+\end{enumerate}
+
+The DGP generates \(p\) AR(1) exposure channels with regime means and subject effects, then forms
+\[
+m^{0}_{ik}(t)
+=
+\sum_{j=1}^{p}\sum_{\ell=0}^{W_0-1} w_{kj}(\ell;\psi_i)\, x_{ij,t-\ell}.
+\]
+Protocol, pseudocode and code: \texttt{memory\_reps/sim/} (\texttt{PROTOCOL.md}, \texttt{run\_nuclear.py}).
+
+\textbf{Pilot results (executed).}\label{sec:sim-report}
+Nuclear pilots (\(N=40\), \(T=90\), 3 Monte Carlo replicates; \texttt{outputs/sim\_nuclear/}) are scored on the same \(\mathcal{P}\)/\(Q\) scale.
+Under scenario~F (no stable memory), the Transformer still achieves high regime accuracy (\(S_{\mathrm{structure}}\approx 0.82\)) but low state-recovery/interpretability (\(S_{\mathrm{interp}}\approx 0.23\)), so \(Q\approx 0.54\):
+\emph{structure alone does not certify a memory table}.
+Under exponential memory with true horizon \(W_0=28\), Transformer \(Q\) is highest at fitted \(W=28\) (\(0.61\)) and lower at \(W=7\) (\(0.56\)), supporting window choice as an empirical property of \(\mathcal{T}\) rather than a fixed convention.
+Full Monte Carlo (\(B\ge 50\)) remains for the camera-ready version; we report only executed cells.
+
+%==============================================================================
+\section{Software architecture and reproducible workflow}
+\label{sec:software}
+%==============================================================================
+
+The accompanying code is organised around the exported latent memory table rather than around network weights.
+Python constructs windows, estimates \(\widehat{\mathcal{M}}_\theta\) and writes
+\(\mathcal{T}=\bigl\{(\widehat m_i(t),\widehat\Sigma_i(t),R_i(t))\bigr\}\)
+(Parquet/Arrow); R then computes \(Q(\mathcal{T})\), GAMMs, variance shares and manuscript figures without retraining the encoder.
+That language split matches the scientific split between estimating the operator and analysing the table.
+Repository layout, conceptual \texttt{quality()}/\texttt{plot()} APIs and reproducibility notes are in Appendix~\ref{app:software}.
+
+%==============================================================================
+\section{Illustrative downstream analyses of the Latent Memory Table}
+\label{sec:applied}
+%==============================================================================
+
+Property \(P_6\) (reusability) requires that a validated \(\mathcal{T}\) remain useful beyond the auxiliary training criterion.
+We sketch five downstream \emph{statistical} analyses that freeze the encoder and operate on the exported table.
+They are design templates, not clinical protocols and not claims of an operational SoccerMon decision system.
+
+\textbf{Longitudinal trajectory monitoring.}
+Treat \(t\mapsto \widehat m_i(t)\) as a multivariate path (Figure~\ref{fig:traj}), with projections, window-to-window displacement and uncertainty ellipses from \(\widehat\Sigma_i(t)\).
+The persistence profile under \(P_3\) is the population counterpart of these paths.
+The statement is descriptive---the recent-history state is moving, stable or returning---not an injury forecast.
+
+\textbf{Athlete-specific anomaly scores.}
+Relative to an athlete's own past states, define
+\begin{equation}
+\label{eq:anomaly}
+a_i(t)
+=
+\bigl(\widehat m_i(t)-\widehat\mu_i\bigr)^\top
+\widehat\Gamma_i^{+}
+\bigl(\widehat m_i(t)-\widehat\mu_i\bigr),
+\end{equation}
+a Mahalanobis (or ridge/robust) distance in the latent space.
+Athlete-specific quantiles of \(\{a_i(s)\}\) induce a traffic-light display
+(Figure~\ref{fig:anomaly});
+colours visualize the score's empirical distribution and are not physiological cut-offs.
+Low \(R_i(t)\) should down-weight apparent anomalies.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.95\textwidth]{figures/fig_anomaly_traffic.pdf}
+\caption{Schematic athlete-specific anomaly score \(a_i(t)\) with quantile traffic-light coding (illustrative, not a clinical alert).}
+\label{fig:anomaly}
+\end{figure}
+
+\textbf{Historical state retrieval.}
+Nearest neighbours of \(\widehat m_i(t)\) under cosine or Mahalanobis similarity recover historically similar windows (same athlete, regime or full table).
+Attached channels and short-horizon successors support case-based inference without a new supervised model per query
+(Remark~\ref{rem:rotate}).
+
+\textbf{Population structure and clustering.}
+Clustering rows or path summaries partitions \(\mathcal{T}\) into empirical groups in recent-history space.
+These are statistical partitions, not clinical phenotypes; standard unsupervised diagnostics apply, and \(\mathcal{M}_\theta\) is not retrained.
+
+\textbf{Covariates in statistical models.}
+Rows of \(\mathcal{T}\) may enter mixed/GAMLSS models, survival or joint models
+\citep{tsiatis2004,rizopoulos2012},
+FDA/FPCA on paths, or the lagged regressions of Section~\ref{sec:incremental}, typically with classical scalars \(Z\) retained for comparison.
+This paper does not fit a full survival analysis; nested comparisons of \(Z\) versus \(Z\) plus \(\widehat m\) are the empirical content of \(P_6\).
+
+Table~\ref{tab:applied} summarizes the five operations.
+Together they instantiate reusability: one validated product, many subsequent analyses, no retraining per question.
+
+\begin{table}[t]
+\centering
+\small
+\caption{Illustrative downstream analyses of a validated latent memory table (statistical operations, not clinical protocols).}
+\label{tab:applied}
+\begin{tabular}{@{}
+  >{\raggedright\arraybackslash}p{0.30\linewidth}
+  >{\raggedright\arraybackslash}p{0.38\linewidth}
+  >{\raggedright\arraybackslash}p{0.24\linewidth}
+  @{}}
+\toprule
+\textbf{Downstream analysis} & \textbf{Statistical operation on \(\mathcal{T}\)} & \textbf{Link to \(\mathcal{P}\)} \\
+\midrule
+Longitudinal trajectory monitoring
+  & Paths \(t\mapsto \widehat m_i(t)\); projections; uncertainty bands
+  & \(P_3\), \(P_5\), \(P_6\) \\
+\addlinespace
+Athlete-specific anomaly scores
+  & Mahalanobis distance to own history; quantile coding
+  & \(P_2\), \(P_5\), \(P_6\) \\
+\addlinespace
+Historical state retrieval
+  & \(k\)-NN under cosine / Mahalanobis similarity
+  & \(P_2\), \(P_3\), \(P_6\) \\
+\addlinespace
+Population structure and clustering
+  & Clustering of rows or path summaries; stability checks
+  & \(P_1\), \(P_2\), \(P_6\) \\
+\addlinespace
+Covariates in statistical models
+  & Mixed, survival/joint, FDA/FPCA, lagged regression
+  & \(P_6\) (primary) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%==============================================================================
+\section{Discussion}
+\label{sec:discuss}
+%==============================================================================
+
+Relative to \(\mathcal{P}\), the SoccerMon table is recoverable for Team\(\times\)Season (\(P_1\)), temporally coherent over multi-week lags (\(P_3\)), aligned with load/wellness constructs after regime conditioning (\(P_4\)), and partially reusable beyond classical summaries for next-window wellness (\(P_6\)).
+Personalization beyond regime (\(P_2\)) is modest under the present auxiliary criterion, though subject-identity classification and some PC variance shares retain athlete-level signal.
+The Procrustes ensemble supplies row-wise reliability for \(\widehat\Sigma_i(t)\) (\(P_5\) under initialization).
+
+The contribution is a procedure to estimate and validate a latent longitudinal memory state; the product is the table \(\mathcal{T}\) (player, date, \(\widehat m_1,\dots,\widehat m_d\), uncertainty).
+That table can subsequently serve as input to mixed-effects models, GAMLSS, functional data analysis, survival and joint models, causal models, clustering or FPCA.
+This paper does not fit those models.
+
+A natural objection is that one might simply train an end-to-end predictor of injury, readiness or performance.
+We reject that as the primary scientific strategy for four reasons.
+First, outcome definitions in elite sport are contested and heterogeneous across clubs, medical systems and competition calendars; optimizing a representation for one contested label locks the analysis to that label.
+Second, outcome-specific supervision forces the encoder to discard information that is irrelevant to the chosen endpoint but potentially relevant to others (e.g.\ load accumulation for planning versus wellness for recovery).
+Third, a fixed table \(\mathcal{T}\) preserves multi-purpose utility without retraining for each endpoint
+\citep{tsiatis2004,rizopoulos2012}.
+In short, \(\mathcal{T}\) is a working summary of recent history, not a task-specific feature map; Section~\ref{sec:applied} develops downstream statistical analyses that stay on that side of the line and that instantiate \(P_6\).
+
+Limitations remain.
+Team\(\times\)Season labels mix coaching, calendars and measurement systems; within-regime partial correlations mitigate but do not eliminate this regime confounding.
+A large fraction of SoccerMon channels are self-reports (RPE, wellness), so reporting bias and scale coarseness limit physiological claims even when GAMM smooths are significant (Remark~\ref{rem:subjective}).
+Robustness to LSTM / linear baselines remains future work (Appendix~\ref{app:repro} reports sensitivity to latent dimension), and regime classification is only a minimal auxiliary criterion---contrastive or reconstruction objectives may improve personalization.
+The empirical scale is modest (two teams, 66 athletes with windows), so external validity is untested.
+Finally, masks may encode device protocols versus subjective non-response; disentangling informative versus protocol missingness remains open.
+
+Taken together, classical athlete monitoring compresses recent exposure into engineered scalars, whereas the present framework estimates, validates and exports a latent longitudinal state.
+Section~\ref{sec:applied} shows how the same validated table supports multiple downstream statistical analyses without retraining; the empirical and simulation evidence above ask whether \(\mathcal{T}\) recovers structure that ATL, CTL and ACWR cannot reasonably represent.
+The work is not a Transformer that produces an embedding.
+It is a procedure to construct and validate a latent memory table that is reusable as a statistical object (\(P_6\)).
+
+
+\section*{Acknowledgements}
+This paper was partially funded by the SPHERES project (PID2023-153222OB-I00), granted by MCIU/AEI/10.13039/501100011033 and by ``FEDER, UE''.
+
+\section*{Data availability}
+Anonymized latent memory tables (Parquet/Arrow exports with states, uncertainty and reliability summaries), analysis code and figure-reproduction scripts are available from the authors upon reasonable request (Section~\ref{sec:software}).
+Access to raw SoccerMon sensor streams may be restricted by data-use agreements with the participating clubs.
+
+%==============================================================================
+\begin{thebibliography}{99}
+
+\bibitem[Che et~al.(2018)]{che2018}
+Che, Z., Purushotham, S., Cho, K., Sontag, D.\ and Liu, Y.\ (2018).
+Recurrent neural networks for multivariate time series with missing values.
+\emph{Scientific Reports}, \textbf{8}, 6085.
+
+
+\bibitem[Banister(1991)]{banister1991}
+Banister, E.~W.\ (1991).
+Modeling elite athletic performance.
+In MacDougall, J.~D., Wenger, H.~A.\ and Green, H.~J.\ (eds),
+\emph{Physiological Testing of the High-Performance Athlete}, 2nd ed., pp.\ 403--424.
+Human Kinetics.
+
+\bibitem[Foster et~al.(2001)]{foster2001}
+Foster, C., Florhaug, J.~A., Franklin, J., Gottschall, L., Hrovatin, L.~A., Parker, S., Doleshal, P.\ and Dodge, C.\ (2001).
+A new approach to monitoring exercise training.
+\emph{Journal of Strength and Conditioning Research}, \textbf{15}, 109--115.
+
+\bibitem[Gabbett(2016)]{gabbett2016}
+Gabbett, T.~J.\ (2016).
+The training--injury prevention paradox: should athletes be training smarter and harder?
+\emph{British Journal of Sports Medicine}, \textbf{50}, 273--280.
+
+\bibitem[Gower(1975)]{gower1975}
+Gower, J.~C.\ (1975).
+Generalized Procrustes analysis.
+\emph{Psychometrika}, \textbf{40}, 33--51.
+
+\bibitem[Hulin et~al.(2016)]{hulin2016}
+Hulin, B.~T., Gabbett, T.~J., Lawson, D.~W., Caputi, P.\ and Sampson, J.~A.\ (2016).
+The acute:chronic workload ratio predicts injury\ldots
+\emph{British Journal of Sports Medicine}, \textbf{50}, 231--236.
+
+
+\bibitem[Lolli et~al.(2019)]{lolli2019}
+Lolli, L., Batterham, A.~M., Hawkins, R., Kelly, D.~M., Strudwick, A.~J., Cook, G., Atkinson, G.\ and MacManus, A.~M.\ (2019).
+Mathematical coupling causes spurious correlation in the acute:chronic workload ratio.
+\emph{British Journal of Sports Medicine}, \textbf{53}, 1518--1521.
+
+\bibitem[Loshchilov and Hutter(2019)]{loshchilov2019}
+Loshchilov, I.\ and Hutter, F.\ (2019).
+Decoupled weight decay regularization.
+In \emph{International Conference on Learning Representations}.
+
+\bibitem[Murray et~al.(2017)]{murray2017}
+Murray, N.~B., Gabbett, T.~J., Townshend, A.~D.\ and Blanch, P.\ (2017).
+Calculating acute:chronic workload ratios using exponentially weighted moving averages provides a more sensitive indicator of injury likelihood than rolling averages.
+\emph{British Journal of Sports Medicine}, \textbf{51}, 749--754.
+
+\bibitem[Ramsay and Silverman(2005)]{ramsay2005}
+Ramsay, J.~O.\ and Silverman, B.~W.\ (2005).
+\emph{Functional Data Analysis}, 2nd ed.
+Springer.
+
+\bibitem[Rizopoulos(2012)]{rizopoulos2012}
+Rizopoulos, D.\ (2012).
+\emph{Joint Models for Longitudinal and Time-to-Event Data}.
+CRC Press.
+
+\bibitem[Rossi et~al.(2018)]{rossi2018}
+Rossi, A., Pappalardo, L., Cintia, P., Iaia, F.~M., Fern{\'a}ndez, J.\ and Medina, D.\ (2018).
+Effective injury forecasting in soccer with {GPS} training data and machine learning.
+\emph{PLOS ONE}, \textbf{13}, e0201264.
+
+\bibitem[Sch{\"o}nemann(1966)]{schonemann1966}
+Sch{\"o}nemann, P.~H.\ (1966).
+A generalized solution of the orthogonal Procrustes problem.
+\emph{Psychometrika}, \textbf{31}, 1--10.
+
+\bibitem[Shukla and Marlin(2021)]{shukla2021mtand}
+Shukla, S.~N.\ and Marlin, B.~M.\ (2021).
+Multi-time attention networks for irregularly sampled time series.
+In \emph{ICLR}.
+
+\bibitem[SoccerMon(2021)]{soccermon2021}
+SoccerMon Consortium (2021).
+SoccerMon longitudinal athlete monitoring database (anonymized professional football panels, seasons 2020--2021).
+Restricted-access research dataset; replace with public DOI when available.
+
+\bibitem[Tipirneni and Reddy(2022)]{tipirneni2022}
+Tipirneni, S.\ and Reddy, C.~K.\ (2022).
+Self-supervised transformer for sparse and irregularly sampled multivariate clinical time-series.
+\emph{ACM TKDD}, \textbf{16}, 1--17.
+
+\bibitem[Tishby et~al.(2000)]{tishby2000}
+Tishby, N., Pereira, F.~C.\ and Bialek, W.\ (2000).
+The information bottleneck method.
+arXiv:physics/0004057.
+
+\bibitem[Tsiatis and Davidian(2004)]{tsiatis2004}
+Tsiatis, A.~A.\ and Davidian, M.\ (2004).
+Joint modeling of longitudinal and time-to-event data: an overview.
+\emph{Statistica Sinica}, \textbf{14}, 809--834.
+
+\bibitem[Wainwright and Jordan(2008)]{wainwright2008}
+Wainwright, M.~J.\ and Jordan, M.~I.\ (2008).
+Graphical models, exponential families, and variational inference.
+\emph{Foundations and Trends in Machine Learning}, \textbf{1}, 1--305.
+
+\bibitem[Windt and Gabbett(2019)]{windt2019}
+Windt, J.\ and Gabbett, T.~J.\ (2019).
+Is it all for naught? What does mathematical coupling really mean for acute:chronic workload ratios?
+\emph{British Journal of Sports Medicine}, \textbf{53}, 988--990.
+
+\bibitem[Wood(2017)]{wood2017}
+Wood, S.~N.\ (2017).
+\emph{Generalized Additive Models: An Introduction with {R}}, 2nd ed.
+CRC Press.
+
+\end{thebibliography}
+
+\appendix
+
+\section{Encoder hyperparameters}
+\label{app:arch}
+
+\begin{table}[h]
+\centering
+\caption{Encoder hyperparameters used in the SoccerMon study.}
+\label{tab:arch}
+\begin{tabular}{@{}lc@{}}
+\toprule
+Hyperparameter & Value \\
+\midrule
+Window length \(W\) & 28 days \\
+Stride & 7 days \\
+Input channels (values + masks) & \(12+12\) \\
+Latent dimension \(d\) & 32 \\
+Layers / heads & 2 / 4 \\
+Feed-forward width & 64 \\
+Dropout & 0.1 \\
+Optimizer & AdamW (\(10^{-3}\), weight decay \(10^{-4}\)) \\
+Epochs (selected by held-out accuracy) & 20 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Missingness coverage}
+\label{app:missing}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.95\textwidth]{figures/fig09_missingness_coverage.pdf}
+\caption{Monthly observation coverage for subjective wellness versus objective GPS and HR by team.
+Unbalanced regimes and source-specific missingness motivate explicit masks in \(H_{i,t}\).}
+\label{fig:missing}
+\end{figure}
+
+\section{GAMM specification and functional PCA}
+\label{app:gamm}
+
+We fit GAMMs in \texttt{mgcv}
+\citep{wood2017}
+via \texttt{bam}:
+\[
+\mathrm{PC}_{k,it}
+=
+s(x_{it})
++
+\mathrm{Team}_i\times\mathrm{Season}_t
++
+b_i
++
+\varepsilon_{it},
+\qquad
+b_i\sim N(0,\sigma_b^2),
+\]
+with thin-plate splines (\(k=8\)), Team\(\times\)Season fixed effects and player random intercepts \(s(\mathrm{player},\,\mathrm{bs{=}``re''})\), estimated by fREML.
+Model \(R^2\) values in Table~\ref{tab:gamm} include regime and player terms; partial-effect curves isolate \(s(x)\).
+Discrete functional PCA of PC3 trajectories for athletes with dense coverage
+(Figure~\ref{fig:fpca})
+yields a leading FPC explaining \(\approx 61\%\) of between-player curve variability.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.95\textwidth]{figures/fig_table_fpca.pdf}
+\caption{Functional PCA of PC3 (load-related) trajectories: mean curve, \(\pm 2\)\,sd FPC effects and player scores.}
+\label{fig:fpca}
+\end{figure}
+
+\section{Additional uncertainty diagnostics}
+\label{app:uncertainty}
+
+Ensemble disagreement correlates positively with mask coverage (\(r\approx 0.50\)) and mask-perturbation sensitivity (\(r\approx 0.52\))
+(Figure~\ref{fig:unc-cov}): sparse windows tend toward a more reproducible default encoding, whereas richly observed windows expose greater seed-to-seed variability.
+This is reliability of the estimator, not physiological trustworthiness of sparse rows.
+Trajectory bands
+(Figure~\ref{fig:unc-traj})
+and a player--time heatmap of \(\operatorname{tr}(\widehat\Sigma)\)
+(Figure~\ref{fig:unc-heat})
+make row-wise reliability visible for downstream use.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.95\textwidth]{figures/fig_unc_vs_coverage.pdf}
+\caption{Row-wise state uncertainty versus observation coverage.}
+\label{fig:unc-cov}
+\end{figure}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.92\textwidth]{figures/fig_unc_trajectories.pdf}
+\caption{Aligned PC trajectories with ensemble bands (\(\bar m\pm 1.96\,\mathrm{SD}\) across seeds).}
+\label{fig:unc-traj}
+\end{figure}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_unc_heatmap.pdf}
+\caption{Heatmap of \(\operatorname{tr}(\widehat\Sigma_i(t))\) over weeks for athletes with dense coverage.}
+\label{fig:unc-heat}
+\end{figure}
+
+\section{Software details}
+\label{app:software}
+
+The intended pipeline is
+raw histories \(\to\) windows \(\to\) operator estimation \(\to\) \(\mathcal{T}\) \(\to\) validation \(\to\) analysis.
+Python handles representation learning and export; R handles mixed models, \texttt{mgcv}, FPCA, uncertainty summaries and graphics.
+A conceptual layout is
+\begin{verbatim}
+project/
+  python/          preprocessing, encoder, inference, export
+  R/               validation, mixed models, GAM, FPCA, graphics
+  examples/        end-to-end LMT construction and analysis
+  simulations/     nuclear and property-scored experiments
+\end{verbatim}
+Conceptual \texttt{quality()} returns the six \(\mathcal{P}\) scores and \(Q(\mathcal{T})\); \texttt{plot()} produces diagnostics of \(\mathcal{T}\) (PCA geometry, trajectories, uncertainty, persistence, variance shares).
+Manuscript figures that diagnose \(\mathcal{T}\) are regenerated from the exported table and ensemble replicates.
+Primary scripts live under \texttt{memory\_reps/}.
+
+\section{Reproducibility and sensitivity}
+\label{app:repro}
+
+Channel standardization uses training athletes only (Remark~\ref{rem:std}).
+Figure~\ref{fig:train} shows training loss and held-out regime accuracy/macro-F1 over 20 epochs for the main estimator (\(d=32\)).
+Figure~\ref{fig:dim} and Table~\ref{tab:dim} report sensitivity to latent dimension under the same split and train-only scaling: \(d=16\) and \(d=32\) perform similarly, while \(d=64\) is slightly worse on this panel.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.85\textwidth]{figures/fig_p1_training_curves.pdf}
+\caption{Training curves for the regime-supervised estimator (\(d=32\)).}
+\label{fig:train}
+\end{figure}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.72\textwidth]{figures/fig_p1_dim_sensitivity.pdf}
+\caption{Held-out Team\(\times\)Season accuracy versus latent dimension \(d\).}
+\label{fig:dim}
+\end{figure}
+
+\begin{table}[h]
+\centering
+\caption{Sensitivity to latent dimension (player-grouped holdout; train-only standardization).}
+\label{tab:dim}
+\begin{tabular}{@{}cc@{}}
+\toprule
+\(d\) & Held-out accuracy \\
+\midrule
+16 & 0.630 \\
+32 & 0.632 \\
+64 & 0.608 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\end{document}

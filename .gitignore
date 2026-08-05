@@ -1,0 +1,45 @@
+# Data (never commit SoccerMon raw / sqlite)
+data/*.sqlite
+data/*.db
+data/*.csv
+data/**/*.zip
+!data/README.md
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+
+# Outputs / checkpoints / large artefacts
+memory_reps/outputs/
+outputs/
+*.pt
+*.npz
+*.parquet
+*.arrow
+*.npz
+
+# LaTeX build
+paper/*.aux
+paper/*.log
+paper/*.out
+paper/*.toc
+paper/*.fls
+paper/*.fdb_latexmk
+paper/*.synctex*
+paper/*.bbl
+paper/*.blg
+paper/*.spl
+paper/*.pdf
+!paper/figures/**
+
+# OS / IDE
+.DS_Store
+.idea/
+.vscode/
+*.swp
+._*
