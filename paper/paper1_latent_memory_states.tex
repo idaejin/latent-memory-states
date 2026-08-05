@@ -797,7 +797,9 @@ Python constructs windows, estimates \(\widehat{\mathcal{M}}_\theta\) and writes
 \(\mathcal{T}=\bigl\{(\widehat m_i(t),\widehat\Sigma_i(t),R_i(t))\bigr\}\)
 (Parquet/Arrow); R then computes \(Q(\mathcal{T})\), GAMMs, variance shares and manuscript figures without retraining the encoder.
 That language split matches the scientific split between estimating the operator and analysing the table.
-Repository layout, conceptual \texttt{quality()}/\texttt{plot()} APIs and reproducibility notes are in Appendix~\ref{app:software}.
+Source code, figure-reproduction scripts and reproducibility instructions are available at
+\url{https://github.com/idaejin/latent-memory-states}
+(Appendix~\ref{app:software}).
 
 %==============================================================================
 \section{Illustrative downstream analyses of the Latent Memory Table}
@@ -928,8 +930,14 @@ It is a procedure to construct and validate a latent memory table that is reusab
 This paper was partially funded by the SPHERES project (PID2023-153222OB-I00), granted by MCIU/AEI/10.13039/501100011033 and by ``FEDER, UE''.
 
 \section*{Data availability}
-Anonymized latent memory tables (Parquet/Arrow exports with states, uncertainty and reliability summaries), analysis code and figure-reproduction scripts are available from the authors upon reasonable request (Section~\ref{sec:software}).
-Access to raw SoccerMon sensor streams may be restricted by data-use agreements with the participating clubs.
+Analysis code, manuscript sources and reproducibility instructions are archived at
+\url{https://github.com/idaejin/latent-memory-states}
+(Section~\ref{sec:software}).
+Anonymized latent memory tables (Parquet/Arrow exports with states, uncertainty and reliability summaries) can be regenerated with that code or obtained from the authors upon reasonable request.
+Raw SoccerMon sensor streams are not redistributed here; the public SoccerMon release is described by
+Midoglu et al.\ (2024), \emph{Scientific Data}, \url{https://doi.org/10.1038/s41597-024-03386-x}
+(Zenodo: \url{https://doi.org/10.5281/zenodo.10033832}).
+Access to some club-restricted streams may remain limited by data-use agreements.
 
 %==============================================================================
 \begin{thebibliography}{99}
@@ -1008,10 +1016,11 @@ Shukla, S.~N.\ and Marlin, B.~M.\ (2021).
 Multi-time attention networks for irregularly sampled time series.
 In \emph{ICLR}.
 
-\bibitem[SoccerMon(2021)]{soccermon2021}
-SoccerMon Consortium (2021).
-SoccerMon longitudinal athlete monitoring database (anonymized professional football panels, seasons 2020--2021).
-Restricted-access research dataset; replace with public DOI when available.
+\bibitem[Midoglu et~al.(2024)]{soccermon2021}
+Midoglu, C., Kj{\ae}reng Winther, A., Boeker, M., Pettersen, S.~A., Johansen, D., Riegler, M., Halvorsen, P.\ and Hicks, S.\ (2024).
+A large-scale multivariate soccer athlete health, performance, and position monitoring dataset.
+\emph{Scientific Data}, \textbf{11}, 553.
+\url{https://doi.org/10.1038/s41597-024-03386-x}.
 
 \bibitem[Tipirneni and Reddy(2022)]{tipirneni2022}
 Tipirneni, S.\ and Reddy, C.~K.\ (2022).
@@ -1150,20 +1159,14 @@ make row-wise reliability visible for downstream use.
 \section{Software details}
 \label{app:software}
 
+Code and reproducibility notes are at
+\url{https://github.com/idaejin/latent-memory-states}.
 The intended pipeline is
 raw histories \(\to\) windows \(\to\) operator estimation \(\to\) \(\mathcal{T}\) \(\to\) validation \(\to\) analysis.
 Python handles representation learning and export; R handles mixed models, \texttt{mgcv}, FPCA, uncertainty summaries and graphics.
-A conceptual layout is
-\begin{verbatim}
-project/
-  python/          preprocessing, encoder, inference, export
-  R/               validation, mixed models, GAM, FPCA, graphics
-  examples/        end-to-end LMT construction and analysis
-  simulations/     nuclear and property-scored experiments
-\end{verbatim}
-Conceptual \texttt{quality()} returns the six \(\mathcal{P}\) scores and \(Q(\mathcal{T})\); \texttt{plot()} produces diagnostics of \(\mathcal{T}\) (PCA geometry, trajectories, uncertainty, persistence, variance shares).
+Conceptual \texttt{quality()} returns the six \(\mathcal{P}\) scores and \(Q(\mathcal{T})\); \texttt{plot()} produces diagnostics of \(\mathcal{T}\).
 Manuscript figures that diagnose \(\mathcal{T}\) are regenerated from the exported table and ensemble replicates.
-Primary scripts live under \texttt{memory\_reps/}.
+Primary scripts live under \texttt{memory\_reps/}; see \texttt{docs/REPRODUCIBILITY.md} in the repository.
 
 \section{Reproducibility and sensitivity}
 \label{app:repro}
