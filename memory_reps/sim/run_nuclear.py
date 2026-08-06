@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """Nuclear simulation pilot for Paper 1 memory-operator recovery.
 
-Runs Sim I (recovery by shape), Sim II (personalization), Sim IV (window),
-and negative control (scenario F). Does not invent results — writes whatever
-Monte Carlo yields.
+DEPRECATED for long Monte Carlo runs.
+Prefer the restartable per-scenario drivers in
+  memory_reps/sim/scenario_A|B|C|D/
+See memory_reps/sim/README_ROBUST.md
+
+This module remains for quick monolithic pilots only.
 
 Usage:
   caffeinate -dims memory_reps/.venv/bin/python -m memory_reps.sim.run_nuclear --pilot

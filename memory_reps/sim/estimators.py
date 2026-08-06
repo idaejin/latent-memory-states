@@ -79,6 +79,8 @@ def _train_torch_encoder(
     lr: float = 1e-3,
     device: str = "cpu",
 ) -> np.ndarray:
+    import gc
+
     device_t = torch.device(device)
     model = model.to(device_t)
     Xt = torch.from_numpy(X[train_idx])
@@ -112,7 +114,13 @@ def _train_torch_encoder(
             pad = day_padding_mask_from_channels(xb, n_value_channels)
             m, _ = model(xb, key_padding_mask=pad)
             all_m.append(m.cpu().numpy())
-    return np.concatenate(all_m, axis=0).astype(np.float32)
+    states = np.concatenate(all_m, axis=0).astype(np.float32)
+    # Drop trained weights immediately; keep only the extracted table.
+    del model, opt, crit, loader, Xt, yt
+    if device_t.type == "cuda":
+        torch.cuda.empty_cache()
+    gc.collect()
+    return states
 
 
 def fit_transformer_states(
@@ -183,6 +191,16 @@ def fit_linear_torch_states(
     )
 
 
+DEFAULT_ESTIMATORS = (
+    "oracle",
+    "classical",
+    "pca_lagged",
+    "linear_sklearn",
+    "transformer",
+    "linear_torch",
+)
+
+
 def fit_all_estimators(
     X: np.ndarray,
     y: np.ndarray,
@@ -192,22 +210,36 @@ def fit_all_estimators(
     d: int = 8,
     epochs: int = 15,
     device: str = "cpu",
+    estimators: list[str] | tuple[str, ...] | None = None,
 ) -> dict[str, np.ndarray]:
+    """Fit selected estimators; torch models are discarded after state extraction."""
+    import gc
+
+    wanted = list(estimators) if estimators is not None else list(DEFAULT_ESTIMATORS)
     X_vals = X[..., :n_value_channels]
-    out = {
-        "oracle": m0.astype(np.float32),
-        "classical": classical_summaries(X_vals),
-    }
-    Z_pca, _ = pca_lagged(X_vals, d=d)
-    out["pca_lagged"] = Z_pca
-    out["linear_sklearn"] = linear_encoder_fit(X, y, train_idx, d=d)
-    out["transformer"] = fit_transformer_states(
-        X, y, train_idx, n_value_channels, d=d, epochs=epochs, device=device
-    )
-    out["lstm"] = fit_lstm_states(
-        X, y, train_idx, n_value_channels, d=d, epochs=epochs, device=device
-    )
-    out["linear_torch"] = fit_linear_torch_states(
-        X, y, train_idx, n_value_channels, d=d, epochs=epochs, device=device
-    )
+    out: dict[str, np.ndarray] = {}
+    if "oracle" in wanted:
+        out["oracle"] = m0.astype(np.float32)
+    if "classical" in wanted:
+        out["classical"] = classical_summaries(X_vals)
+    if "pca_lagged" in wanted:
+        Z_pca, _ = pca_lagged(X_vals, d=d)
+        out["pca_lagged"] = Z_pca
+    if "linear_sklearn" in wanted:
+        out["linear_sklearn"] = linear_encoder_fit(X, y, train_idx, d=d)
+    if "transformer" in wanted:
+        out["transformer"] = fit_transformer_states(
+            X, y, train_idx, n_value_channels, d=d, epochs=epochs, device=device
+        )
+        gc.collect()
+    if "lstm" in wanted:
+        out["lstm"] = fit_lstm_states(
+            X, y, train_idx, n_value_channels, d=d, epochs=epochs, device=device
+        )
+        gc.collect()
+    if "linear_torch" in wanted:
+        out["linear_torch"] = fit_linear_torch_states(
+            X, y, train_idx, n_value_channels, d=d, epochs=epochs, device=device
+        )
+        gc.collect()
     return out

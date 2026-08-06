@@ -60,12 +60,20 @@ Deferred: full Sim III (missingness factorial), Sim V full factorial SNR×N, TCN
 - Regime probe accuracy (for ladder comparison)  
 - Downstream frozen-probe \(R^2\) / AUC for two outcomes from different components of \(m^0\) (optional in pilot)
 
+## Entry points
+
+- **Production / CSDA Monte Carlo (preferred):** restartable independent drivers —
+  `scenario_A` … `scenario_D` under `memory_reps/sim/` with per-replicate CSV
+  checkpoints. See `README_ROBUST.md`. Optimise for robustness (48h `screen`,
+  resume) rather than speed; do not launch a master full-factorial script.
+- **Legacy pilot:** `memory_reps/sim/run_nuclear.py` (monolithic; OK for tiny checks).
+
 ## Pilot settings (computational)
 
 - \(N=60\), \(T=120\) days, \(p=4\), \(q_0=3\), \(d=8\)  
-- MC replicates: 5 (pilot) → scale to 50–100 for camera-ready  
+- MC replicates: 5 (pilot) → scale to 50–100 for camera-ready via scenario drivers  
 - Epochs: 15; CPU OK  
-- Entry: `memory_reps/sim/run_nuclear.py`
+- Entry: `memory_reps/sim/scenario_*/run_scenario_*.py` (or legacy `run_nuclear.py`)
 
 ## Reporting rules
 
