@@ -39,7 +39,7 @@ export SOCCERMON_DB=/path/to/soccermon.sqlite
 # or: ln -s /path/to/soccermon.sqlite data/soccermon.sqlite
 ```
 
-Without this file, you can still run **nuclear simulations** (Section 3.3).
+Without this file, you can still run **pilot simulations** (Section 3.3).
 
 ## 3. Pipeline overview
 
@@ -51,7 +51,7 @@ Without this file, you can still run **nuclear simulations** (Section 3.3).
 | GAMM export | `python -m memory_reps.export_gamm_data` | `gamm_mgcv_input.csv` |
 | GAMM fit (R) | `Rscript R/fit_gamm_mgcv.R .` | `gamm_mgcv_*.csv`, curves |
 | Uncertainty ensemble | `python -m memory_reps.uncertainty_ensemble` | `outputs/uncertainty/` |
-| Nuclear sims | `python -m memory_reps.sim.run_nuclear` | `outputs/sim_nuclear/` |
+| Pilot sims | `python memory_reps/sim/scenario_A/run_scenario_A.py --pilot` (and B–D) | `memory_reps/sim/outputs/scenario_*/summary.csv` |
 
 Default windowing matches the manuscript: \(W=28\), stride \(=7\), \(d=32\),
 player-grouped holdout, train-only channel standardization.
@@ -60,10 +60,10 @@ player-grouped holdout, train-only channel standardization.
 
 ```bash
 python -c "from memory_reps.sim.dgp import *; print('sim import ok')"
-python -m memory_reps.sim.run_nuclear
+python memory_reps/sim/scenario_A/run_scenario_A.py --pilot --n-jobs 1
 ```
 
-(Exact CLI flags may vary; see `memory_reps/sim/run_nuclear.py`.)
+(Exact CLI flags may vary; see the scenario driver scripts under `memory_reps/sim/scenario_*/`.)
 
 ## 5. Manuscript figures
 

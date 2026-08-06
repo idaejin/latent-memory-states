@@ -15,7 +15,7 @@ Sequence encoders (Transformer, LSTM, linear) are estimators of a memory operato
 ```text
 latent-memory-states-repo/
   memory_reps/          # Python package: windows, encoders, Q/P validation, figures
-    sim/                # Nuclear simulation DGPs and estimators
+    sim/                # Simulation DGPs and estimators
   R/                    # mgcv GAMM fits on exported tables
   paper/                # LaTeX manuscript + figures
   data/                 # placeholder only (SoccerMon not shipped)
@@ -49,8 +49,11 @@ python -m memory_reps.run_poc --db "$SOCCERMON_DB" --out memory_reps/outputs
 # Score the latent memory table (P / Q)
 python -m memory_reps.table_quality
 
-# Nuclear simulations (no SoccerMon required)
-python -m memory_reps.sim.run_nuclear
+# Pilot Monte Carlo (no SoccerMon required)
+python memory_reps/sim/scenario_A/run_scenario_A.py --mc 100
+python memory_reps/sim/scenario_B/run_scenario_B.py --mc 100
+python memory_reps/sim/scenario_C/run_scenario_C.py --mc 100
+python memory_reps/sim/scenario_D/run_scenario_D.py --mc 100
 ```
 
 R analysis (after exporting `gamm_mgcv_input.csv`):

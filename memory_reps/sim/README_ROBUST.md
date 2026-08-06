@@ -2,7 +2,7 @@
 
 **Optimise for robustness rather than speed.** A simulation that can safely run for 48 hours inside a detached `screen` session and resume after interruption is preferred over a faster but monolithic implementation.
 
-This layout replaces the all-in-one `run_nuclear.py` pilot driver for production Monte Carlo. It does **not** launch a huge full factorial. Each scientific block is an independent scenario.
+This layout replaces the all-in-one pilot driver for production Monte Carlo. It does **not** launch a huge full factorial. Each scientific block is an independent scenario.
 
 ## Layout
 
@@ -75,13 +75,13 @@ python memory_reps/sim/summarise_D.py
 
 Writes `sim/outputs/scenario_X/all_replicates.csv` and `summary.csv`.
 
-## Mapping to the nuclear protocol
+## Mapping to the paper 1 blocks
 
-| Scenario | Nuclear block | Cells |
-|----------|---------------|-------|
+| Scenario | Paper 1 block | Cells |
+|----------|--------------|-------|
 | A | I recovery | shape_A_exp, shape_C_gamma, shape_D_biphasic |
 | B | II personalization | σ_τ × {exposure, physiology} |
 | C | IV window | W0 ∈ {14,28} × W ∈ {7,14,28,42} |
 | D | V negative | no_memory_F |
 
-The legacy `run_nuclear.py` pilot remains for quick checks; prefer this framework for camera-ready Monte Carlo.
+Use this scenario framework for pilot and camera-ready Monte Carlo; it is restart-safe and keeps intermediate outputs.

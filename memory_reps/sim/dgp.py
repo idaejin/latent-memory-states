@@ -1,4 +1,4 @@
-"""Data-generating process for nuclear memory simulations."""
+"""Data-generating process for the paper 1 simulation study."""
 
 from __future__ import annotations
 

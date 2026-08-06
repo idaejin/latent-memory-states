@@ -1,4 +1,4 @@
-"""Scenario B — personalization vs regime (nuclear block II)."""
+"""Scenario B — personalization vs regime (block II)."""
 
 from __future__ import annotations
 

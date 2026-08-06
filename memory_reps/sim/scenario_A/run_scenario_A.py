@@ -1,4 +1,4 @@
-"""Scenario A — basic recovery under distinct memory shapes (nuclear block I)."""
+"""Scenario A — basic recovery under distinct memory shapes (block I)."""
 
 from __future__ import annotations
 

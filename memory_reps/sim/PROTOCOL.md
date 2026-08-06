@@ -1,4 +1,4 @@
-# Simulation protocol — Paper 1 (nuclear first)
+# Simulation protocol — Paper 1
 
 Do **not** invent results. Distinguishes: implemented code, pilot runs, full MC.
 
@@ -6,7 +6,7 @@ Do **not** invent results. Distinguishes: implemented code, pilot runs, full MC.
 
 Determine whether a learned memory representation recovers known properties of a data-generating memory process — **not** whether a Transformer predicts well.
 
-## Nuclear package (priority)
+## Pilot package (priority)
 
 | ID | Name | Question |
 |----|------|----------|
@@ -24,7 +24,7 @@ Deferred: full Sim III (missingness factorial), Sim V full factorial SNR×N, TCN
 3. Optionally apply missingness; build windows of length \(W\).  
 4. Fit estimators; evaluate with rotation-invariant metrics vs oracle \(m^0\).
 
-### Lag-weight scenarios (nuclear)
+### Lag-weight scenarios
 
 - **A** Short exponential \(\tau\) small  
 - **C** Delayed / gamma-peaked  
@@ -40,7 +40,7 @@ Deferred: full Sim III (missingness factorial), Sim V full factorial SNR×N, TCN
 1. Exposure-only: regime shifts \(\mu_{jr}\) only.  
 2. Exposure+physiology: also shift \(\tau\) or weight shape by regime.
 
-## Estimators (nuclear pilot)
+## Estimators (pilot)
 
 1. Oracle \(m^0\) (upper bound)  
 2. Learned Transformer (small)  
@@ -66,14 +66,13 @@ Deferred: full Sim III (missingness factorial), Sim V full factorial SNR×N, TCN
   `scenario_A` … `scenario_D` under `memory_reps/sim/` with per-replicate CSV
   checkpoints. See `README_ROBUST.md`. Optimise for robustness (48h `screen`,
   resume) rather than speed; do not launch a master full-factorial script.
-- **Legacy pilot:** `memory_reps/sim/run_nuclear.py` (monolithic; OK for tiny checks).
 
 ## Pilot settings (computational)
 
 - \(N=60\), \(T=120\) days, \(p=4\), \(q_0=3\), \(d=8\)  
 - MC replicates: 5 (pilot) → scale to 50–100 for camera-ready via scenario drivers  
 - Epochs: 15; CPU OK  
-- Entry: `memory_reps/sim/scenario_*/run_scenario_*.py` (or legacy `run_nuclear.py`)
+- Entry: `memory_reps/sim/scenario_*/run_scenario_*.py`
 
 ## Reporting rules
 

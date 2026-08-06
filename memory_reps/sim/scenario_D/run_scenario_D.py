@@ -1,4 +1,4 @@
-"""Scenario D — negative control / no stable memory (nuclear block V)."""
+"""Scenario D — negative control / no stable memory (block V)."""
 
 from __future__ import annotations
 

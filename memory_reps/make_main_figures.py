@@ -477,28 +477,43 @@ def fig6_gamm():
 # ----- Fig 7 -----
 def fig7_window_sensitivity():
     _style()
-    df = pd.read_csv(OUT / "sim_nuclear" / "nuclear_property_scores.csv")
-    # True memory horizon W0=28; answer "why W=28?"
-    sub = df[(df["W0"] == 28) & (df["estimator"] == "transformer")].copy()
-    # Prefer scenario A (exponential) if present
-    if (sub["scenario"] == "A").any():
-        sub = sub[sub["scenario"] == "A"]
-    g = sub.groupby("W")["Q"].agg(["mean", "std", "count"]).reset_index()
-    # Also property profile at each W
-    props = ["S_structure", "S_personalization", "S_persistence", "S_interpretability", "S_robustness", "S_reusability"]
-    pg = sub.groupby("W")[props].mean().reset_index()
+    # Window misspecification under a known true memory horizon.
+    # We use the robust scenario framework outputs (scenario_C) instead of the legacy pilot.
+    sim_path = Path(__file__).resolve().parent / "sim" / "outputs" / "scenario_C" / "summary.csv"
+    df = pd.read_csv(sim_path)
 
-    want = [7, 14, 21, 28, 42]
+    # True memory horizon W0=28; answer "why W=28?"
+    sub = df[(df["W0"] == 28) & (df["Method"] == "transformer")].copy()
+
+    # Prefer the exponential memory generator (dgp_scenario == "A") if present.
+    if (sub["dgp_scenario"] == "A").any():
+        sub = sub[sub["dgp_scenario"] == "A"]
+
+    # Mean quality and an error bar proxy (Q_se from the simulation summary).
+    g = sub.groupby("Window").agg(Q_mean=("Q_mean", "mean"), Q_se=("Q_se", "mean")).reset_index()
+
+    # Property profile at each fitted window W.
+    props = [
+        "Recoverability_mean",
+        "Personalization_mean",
+        "Persistence_mean",
+        "Interpretability_mean",
+        "Stability_mean",
+        "Reusability_mean",
+    ]
+    pg = sub.groupby("Window")[props].mean().reset_index()
+
+    want = [7, 14, 28, 42]
     fig, axes = plt.subplots(1, 2, figsize=(9.2, 3.8), gridspec_kw={"width_ratios": [1.0, 1.15]})
 
     ax = axes[0]
     xs, ys, es = [], [], []
     for w in want:
-        row = g[g["W"] == w]
+        row = g[g["Window"] == w]
         if len(row):
             xs.append(w)
-            ys.append(float(row["mean"].iloc[0]))
-            es.append(float(row["std"].iloc[0]) if row["count"].iloc[0] > 1 else 0.0)
+            ys.append(float(row["Q_mean"].iloc[0]))
+            es.append(float(row["Q_se"].iloc[0]) if "Q_se" in row.columns else 0.0)
     ax.errorbar(xs, ys, yerr=es, fmt="-o", color=COLORS["accent"], lw=2, ms=6, capsize=3)
     if 28 in xs:
         ax.axvline(28, color=COLORS["accent2"], ls="--", lw=1.0, label="nominal $W=28$")
@@ -510,11 +525,11 @@ def fig7_window_sensitivity():
 
     ax = axes[1]
     # radar-like grouped bars for available W
-    avail = sorted(pg["W"].unique().tolist())
+    avail = sorted(pg["Window"].unique().tolist())
     x = np.arange(len(props))
     width = 0.8 / max(len(avail), 1)
     for i, w in enumerate(avail):
-        vals = pg.loc[pg["W"] == w, props].iloc[0].to_numpy()
+        vals = pg.loc[pg["Window"] == w, props].iloc[0].to_numpy()
         ax.bar(x + i * width, vals, width=width, label=f"$W={w}$", alpha=0.85)
     ax.set_xticks(x + width * (len(avail) - 1) / 2)
     ax.set_xticklabels(["Recov.", "Pers.", "Temp.", "Interp.", "Stab.", "Reuse"], fontsize=8)

@@ -1,4 +1,4 @@
-# Pseudocode — nuclear simulation DGP
+# Pseudocode — paper 1 simulation DGP
 
 ```
 Input: N, T, p, q0, W0, scenario ∈ {A,C,D,F}, σ_τ, regime_mode, seed
@@ -27,4 +27,4 @@ Output: X[i,t,j], mask[i,t,j], m0[i,t,k], regime[i,t]
 12. Record metrics; repeat for Monte Carlo replicates.
 ```
 
-Training criterion for learned encoders in nuclear sims: regime classification probe (mirrors real-data estimator) **and/or** supervised regression onto oracle \(m^0\) as an optimistic reference. Primary reported path = regime probe (honest match to SoccerMon). Optional oracle-supervised encoder = upper bound on encoder capacity.
+Training criterion for learned encoders in the paper 1 simulation study: regime classification probe (mirrors real-data estimator) **and/or** supervised regression onto oracle \(m^0\) as an optimistic reference. Primary reported path = regime probe (honest match to SoccerMon). Optional oracle-supervised encoder = upper bound on encoder capacity.

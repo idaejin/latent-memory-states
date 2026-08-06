@@ -1,4 +1,4 @@
-"""Scenario C — window misspecification (nuclear block IV)."""
+"""Scenario C — window misspecification (block IV)."""
 
 from __future__ import annotations
 
