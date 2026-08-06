@@ -37,6 +37,23 @@ paper/*.spl
 paper/*.pdf
 !paper/figures/**
 
+# Draft / unused figure PDFs (not cited in the manuscript)
+paper/figures/fig01_architecture.pdf
+paper/figures/fig02_process_schematic.pdf
+paper/figures/fig03_personalization.pdf
+paper/figures/fig04_inference_filter.pdf
+paper/figures/fig05_dl_role.pdf
+paper/figures/fig06_empirical_paths.pdf
+paper/figures/fig07_within_between.pdf
+paper/figures/fig08_interpret_correlations.pdf
+paper/figures/fig_p1_acf.pdf
+paper/figures/fig_p1_pca_regimes.pdf
+paper/figures/fig_p1_schematic.pdf
+paper/figures/fig_table_gamm_mgcv.pdf
+paper/figures/fig_table_gamm_proper.pdf
+paper/figures/fig_table_personalization.pdf
+paper/figures/fig_table_pipeline.pdf
+paper/figures/fig_unc_ellipses.pdf
 # OS / IDE
 .DS_Store
 .idea/
